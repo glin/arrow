@@ -149,6 +149,30 @@ s3_finalizer <- new.env(parent = emptyenv())
   # needs the C++ library loaded
   create_binding_cache()
 
+  if (tolower(Sys.info()[["sysname"]]) == "linux") {
+    # When arrow is distributed as a portable binary (e.g. manylinux), the
+    # bundled libcurl has its CA bundle path hardcoded from the build system.
+    # This path may not exist on the user's system, causing TLS failures when
+    # using S3 or other network features. Set AWS_CA_BUNDLE so the AWS SDK
+    # passes the correct path to libcurl, unless the user has already set it.
+    if (!nzchar(Sys.getenv("AWS_CA_BUNDLE", ""))) {
+      ca_bundle_paths <- c(
+        "/etc/ssl/certs/ca-certificates.crt",  # Ubuntu/Debian
+        "/etc/pki/tls/certs/ca-bundle.crt",    # Red Hat/CentOS/Fedora
+        "/usr/share/ssl/certs/ca-bundle.crt",   # Older Red Hat
+        "/usr/local/share/certs/ca-root-nss.crt", # FreeBSD
+        "/etc/ssl/cert.pem",                    # OpenBSD, Alpine
+        "/var/lib/ca-certificates/ca-bundle.pem" # openSUSE/SLES
+      )
+      for (path in ca_bundle_paths) {
+        if (file.exists(path)) {
+          Sys.setenv(AWS_CA_BUNDLE = path)
+          break
+        }
+      }
+    }
+  }
+
   if (tolower(Sys.info()[["sysname"]]) == "windows") {
     # Disable multithreading on Windows
     # See https://issues.apache.org/jira/browse/ARROW-8379
